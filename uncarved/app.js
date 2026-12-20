@@ -15,9 +15,9 @@ const canSupport=!!SUPPORT_URL&&CHANNEL!=="play";
 
 // ---------- settings ----------
 const SKEY="uncarved-settings";
-const S=Object.assign({sound:true,haptics:true,autoRead:true,pinyin:true,size:1,pace:1.7},JSON.parse(localStorage.getItem(SKEY)||"{}"));
+const S=Object.assign({sound:true,haptics:true,autoRead:true,pinyin:true,size:1,pace:1.7,flow:false},JSON.parse(localStorage.getItem(SKEY)||"{}"));
 const saveS=()=>{localStorage.setItem(SKEY,JSON.stringify(S));apply();};
-function apply(){if(G.set)G.set({sound:S.sound,haptics:S.haptics,autoRead:S.autoRead,pace:S.pace});document.documentElement.style.setProperty("--fs",S.size);}
+function apply(){if(G.set)G.set({sound:S.sound,haptics:S.haptics,autoRead:S.autoRead,pace:S.pace,flow:S.flow});document.documentElement.style.setProperty("--fs",S.size);}
 apply();
 
 // ---------- the text, cut into passages as the globe cuts it ----------
@@ -217,7 +217,7 @@ function renderPage(p){
     h+=`<h2>How to hold it</h2><p>The whole of the Tao Te Ching is carved on this stone: 81 chapters, 5,286 characters, one spiral groove from the north pole to the south. Nothing on it needs explaining before you touch it.</p>
     <div class="gest">
       <div><b>轉</b><span><em>Turn it</em>Every character that passes the middle is plucked in its own Mandarin tone. Flick it hard and it runs like a zither.</span></div>
-      <div><b>靜</b><span><em>Let go</em>When it comes to rest, the passage under the lens rises and is read: Chinese, sung, then English.</span></div>
+      <div><b>靜</b><span><em>Let go</em>When it comes to rest, the passage under the lens rises. A voice sings it, lighting each character in gold, and the English follows. It stays as long as you like: tap for the next passage, or turn the stone to go elsewhere.</span></div>
       <div><b>觸</b><span><em>Touch a character</em>Its sound and meaning. Touch the stone and a ripple runs through the text.</span></div>
       <div><b>聚</b><span><em>Hold it</em>Press and hold. The characters gather round your finger like iron filings. Drag them. Let go and they fall back into place.</span></div>
       <div><b>問</b><span><em>Ask the Way</em>Hold a question in mind, then shake the phone or press 問. The stone spins and lands on a passage. People have read this book that way for two thousand years.</span></div>
@@ -236,8 +236,8 @@ function renderPage(p){
     <p class="note">Data, sources with exact versions, and downloads: superdenis777.github.io/dao-de-qiu/about.html</p>`;
   }else if(p==="settings"){
     const sw=(k,t,sub)=>`<label>${t}${sub?`<small>${sub}</small>`:""}<input class="sw" type="checkbox" data-s="${k}" ${S[k]?"checked":""}></label>`;
-    h+=`<h2>Settings</h2><div class="set">${sw("sound","Sound","the voice, the strings, the bowl")}${sw("haptics","Vibration","a tick under the finger")}${sw("autoRead","Read when still","the passage under the lens rises when the stone rests")}${sw("pinyin","Pinyin in chapters","the reading above each character")}
-    <label>Pace<small>how a passage is read</small><span class="seg">${[[2.4,"Slow"],[1.7,"Calm"],[1,"Quick"]].map(([v,t])=>`<button data-pace="${v}" class="${S.pace==v?"on":""}">${t}</button>`).join("")}</span></label>
+    h+=`<h2>Settings</h2><div class="set">${sw("sound","Sound","the voice, the strings, the bowl")}${sw("haptics","Vibration","a tick under the finger")}${sw("autoRead","Read when still","the passage under the lens rises when the stone rests")}${sw("flow","Read on by itself","each passage falls back and the next rises, without a tap")}${sw("pinyin","Pinyin in chapters","the reading above each character")}
+    <label>Pace<small>how slowly the voice reads</small><span class="seg">${[[2.4,"Slow"],[1.7,"Calm"],[1,"Quick"]].map(([v,t])=>`<button data-pace="${v}" class="${S.pace==v?"on":""}">${t}</button>`).join("")}</span></label>
     <label>Text size<span class="seg">${[[.9,"S"],[1,"M"],[1.15,"L"]].map(([v,t])=>`<button data-size="${v}" class="${S.size==v?"on":""}">${t}</button>`).join("")}</span></label></div>
     <p class="note" style="margin-top:24px">Your place and what you have read are kept on this device only. Nothing is collected or sent anywhere.</p>`;
   }else if(p==="privacy"){
@@ -256,17 +256,19 @@ let asked=null;
 function ask(){hideCard();toast("Hold your question.");G.cast&&G.cast();}
 window.addEventListener("globe:landed",e=>{if(e.detail.why==="cast")asked=e.detail;});
 window.addEventListener("globe:passageEnd",e=>{const d=e.detail;if(d.once&&asked&&asked.k===d.k&&asked.s===d.s)showCard(d.k,d.s);});
+window.addEventListener("globe:readOn",hideCard);
+window.addEventListener("globe:hint",e=>toast(e.detail.t,4200));
 window.addEventListener("globe:openChapter",e=>openChapter(e.detail.k,e.detail.section));
 window.addEventListener("globe:shake",()=>toast("You asked the Way."));
 function showCard(k,s){
   const o=$("oracle"),[zh,en]=D.TITLES[k-1];
   o.innerHTML=`<div class="k">第${cn(k)}章 · ${esc(zh)}</div><div class="t">${esc(en)}</div><div class="row"><button class="pill red" data-o="exam">Examine</button><button class="pill" data-o="read">Chapter</button><button class="pill" data-o="share">Share</button><button class="pill" data-o="again">Again</button></div>`;
-  o.dataset.k=k;o.dataset.s=s;o.classList.add("on");
+  o.dataset.k=k;o.dataset.s=s;o.classList.add("on");document.body.classList.add("carded");
 }
-function hideCard(){$("oracle").classList.remove("on");}
+function hideCard(){$("oracle").classList.remove("on");document.body.classList.remove("carded");}
 $("oracle").addEventListener("click",e=>{const b=e.target.closest("[data-o]");if(!b)return;const o=$("oracle"),k=+o.dataset.k,s=+o.dataset.s;
   if(b.dataset.o==="exam"){hideCard();openExamine(k,s);}else if(b.dataset.o==="read"){hideCard();openChapter(k);}else if(b.dataset.o==="share")shareCard(k,s);else{hideCard();ask();}});
-let tT=0;function toast(t){let el=document.querySelector(".toast");if(!el){el=document.createElement("div");el.className="toast";document.body.appendChild(el);}el.textContent=t;el.classList.add("on");clearTimeout(tT);tT=setTimeout(()=>el.classList.remove("on"),2200);}
+let tT=0;function toast(t,ms){let el=document.querySelector(".toast");if(!el){el=document.createElement("div");el.className="toast";document.body.appendChild(el);}el.textContent=t;el.classList.add("on");clearTimeout(tT);tT=setTimeout(()=>el.classList.remove("on"),ms||2200);}
 
 // ---------- a card to share ----------
 function wrapZh(x,txt,maxW){const out=[];let line="";for(const c of txt){const t=line+c;if(x.measureText(t).width>maxW&&line){if(/[，。；：？！、」]/.test(c)){out.push(t);line="";continue;}out.push(line);line=c;}else line=t;}if(line)out.push(line);return out;}

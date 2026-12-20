@@ -416,7 +416,8 @@ const haptic=(()=>{
 // ---------- state ----------
 const STORE="uncarved-v3";
 const pressed=new Uint8Array(N);let pressedN=0,cycle=1,seen=false;
-let PACE=1.7; // how slowly a passage rises and is read: 1 was the first speed
+let PACE=1.7; // how slowly the voice moves through a passage: 1 was the first speed
+let FLOW=false; // false: a risen passage stays until you tap or turn; true: it falls back and the next rises by itself
 const R={mode:"intro",cur:null,held:false,clock:0,posK:0,posS:0,stillDelay:0.9,introAt:0,started:false,autoRead:true,pauseAuto:false,once:false};
 const U={lens:0,touchAmt:0,touchV:0,touch:[0,0,1],focus:-1,focusAmt:0,focusV:0,hiCell:[-9,-9],hiAmt:0,chapA:0,chapAAmt:0,chapB:-1,chapBAmt:0,dim:1,intro:reduce?1:0,bodyA:0,gat:[0,0,1],gatT0:0,gatS:0,gatOn:false};
 const RIP=new Float32Array([0,0,1,-99,0,0,1,-99,0,0,1,-99,0,0,1,-99]);let ripI=0;
@@ -453,7 +454,8 @@ function layout(S){
   for(let it=0;;it++){
     const cw=zh*1.08,per=Math.max(4,Math.floor(maxW/cw));
     const rows=[];let row=[];
-    const push=cells=>{if(row.length&&row.length+cells.length>per){rows.push(row);row=[];}row=row.concat(cells);};
+    const brk=it<3; // first tries: every phrase on its own row, so parallel phrases stack
+    const push=cells=>{if(row.length&&(brk||row.length+cells.length>per)){rows.push(row);row=[];}row=row.concat(cells);};
     for(const ph of phrases){
       const cells=[];for(const gi of ph){for(const c of before[gi])cells.push({p:c,o:gi});cells.push({g:gi});for(const c of after[gi])cells.push({p:c,o:gi});}
       if(cells.length<=per)push(cells);
@@ -496,15 +498,20 @@ function makeStanza(k,s,fromSlot,firstOfChapter){
   const base=(reduce?0.14:clamp(words/2.2/n,0.24,0.52))*PACE;
   const dist=Math.abs(slotOf[Z.a]-fromSlot);
   const lead=(firstOfChapter?1.9:clamp(0.55+dist*0.012,0.55,1.7))*Math.sqrt(PACE);
-  const lift=new Float64Array(n);let t=lead;
-  for(let j=0;j<n;j++){lift[j]=t;t+=base+(PAUSE[+PUNCT[Z.a+j]]||0);}
-  const flight=(reduce?0.5:1.05)*Math.sqrt(PACE),shown=lift[n-1]+flight;
+  // the passage rises as one wave, so the eye can see all of it, look ahead and look back;
+  // then the voice moves through it at its own pace, lighting each character as it is sung
+  const flight=reduce?0.5:1.0,wave=reduce?0:Math.min(0.055,1.0/n);
+  const lift=new Float64Array(n);for(let j=0;j<n;j++)lift[j]=lead+j*wave;
+  const sing=new Float64Array(n);let t=lift[n-1]+flight*0.8;
+  for(let j=0;j<n;j++){sing[j]=t;t+=base+(PAUSE[+PUNCT[Z.a+j]]||0);}
+  const shown=sing[n-1]+0.6;
   const lens=Z.lines.map(l=>l.length),tot=lens.reduce((a,b)=>a+b,0)||1;
-  let c=0;const lineT=lens.map(L=>{const v=lift[0]+0.6+c/tot*(shown-lift[0]-0.4);c+=L;return v;});
+  let c=0;const lineT=lens.map(L=>{const v=sing[0]+c/tot*(shown-sing[0]-0.4);c+=L;return v;});
   const lastWords=(Z.lines[Z.lines.length-1]||"").split(/\s+/).length;
-  const tRet=Math.max(shown+(2.2+words*0.09)*PACE,lineT[lineT.length-1]+(1.6+lastWords*0.28)*PACE)+(wit?clamp(2.2+wit.tot*0.035+wit.lit*0.05,2.4,7):0);
+  const done=lineT[lineT.length-1]+1.2+(wit?1.2:0);
+  const tRet=!FLOW?Infinity:Math.max(shown+(2.2+words*0.09)*PACE,lineT[lineT.length-1]+(1.6+lastWords*0.28)*PACE)+(wit?clamp(2.2+wit.tot*0.035+wit.lit*0.05,2.4,7):0);
   const ret=new Float64Array(n);for(let j=0;j<n;j++)ret[j]=tRet+j*0.034*PACE;
-  const S={wit,witIn:lineT[lineT.length-1]+0.9,k,s,a:Z.a,b:Z.b,n,lines:Z.lines,lift,ret,flight,retDur:0.72*Math.sqrt(PACE),lineT,enOut:tRet,end:ret[n-1]+0.72*Math.sqrt(PACE)+0.45,from:fromSlot,lead,lifted:0,landed:0,voiced:0,aborted:false,first:firstOfChapter,pos:[],rf:[]};
+  const S={wit,witIn:lineT[lineT.length-1]+0.9,k,s,a:Z.a,b:Z.b,n,lines:Z.lines,lift,sing,done,doneSent:false,ret,flight,retDur:0.72*Math.sqrt(PACE),lineT,enOut:tRet,end:FLOW?ret[n-1]+0.72*Math.sqrt(PACE)+0.45:Infinity,from:fromSlot,lead,lifted:0,landed:0,voiced:0,aborted:false,first:firstOfChapter,pos:[],rf:[]};
   S.lay=layout(S);
   $("live").textContent=glyphs.slice(Z.a,Z.b+1).join("")+" — "+Z.lines.join(" ");
   return S;
@@ -515,6 +522,17 @@ function startReading(k,s,first){
   audio.reading(true,k);
   if(first)audio.bell(k,0.04);
 }
+// a tap on a passage that has been read: it falls back, and the next one rises
+function readOn(){
+  const S=R.cur;if(!S||S.aborted||S.next)return false;
+  const c=R.clock;S.next=true;R.once=false;R.held=false;S.enOut=c;
+  for(let j=0;j<S.n;j++){if(j>=S.lifted){S.lift[j]=c+0.02*j;}S.ret[j]=Math.max(c+0.15,S.lift[j]+0.2)+j*0.03;}
+  S.voiced=S.n;audio.hush();
+  S.end=S.ret[S.n-1]+S.retDur+0.35;emit("readOn",{});return true;
+}
+let nextHints=+(localStorage.getItem("uncarved-nexthint")||0);
+function nextHint(){if(nextHints>=3)return;nextHints++;try{localStorage.setItem("uncarved-nexthint",nextHints);}catch(e){}
+  emit("hint",{t:"Tap for the next passage, or turn the stone to wander."});}
 function nextOf(k,s){return s+1<STANZAS[k].length?[k,s+1,false]:[(k+1)%NCH,0,true];}
 // a drag: whatever has risen falls straight back, whatever hasn't stays put
 function abortReading(){
@@ -530,27 +548,28 @@ function stepReading(dt){
   if(!R.held)R.clock+=dt;
   const c=R.clock;
   while(S.lifted<S.n&&c>=S.lift[S.lifted])S.lifted++;
-  if(!R.held&&!S.aborted){while(S.voiced<S.n&&S.lift[S.voiced]<c+0.12){const gi=S.a+S.voiced,tg=S.lay.tgt.get(gi);audio.sing(gi,S.lift[S.voiced]-c,tg?(tg.x/VW.W*2-1)*0.45:0);S.voiced++;}}
+  if(!R.held&&!S.aborted){while(S.voiced<S.n&&S.sing[S.voiced]<c+0.12){const gi=S.a+S.voiced,tg=S.lay.tgt.get(gi);audio.sing(gi,S.sing[S.voiced]-c,tg?(tg.x/VW.W*2-1)*0.45:0);S.voiced++;}}
   if(!S.aborted&&!S.inhaled&&c>=S.enOut-0.4){S.inhaled=true;audio.inhale();}
   while(S.landed<S.lifted&&c>=S.ret[S.landed]+S.retDur){
     const gi=S.a+S.landed,p=S.pos[S.landed];STATS.clicks++;audio.click(p?(p.x/VW.W*2-1)*0.6:0,!S.aborted);
     if(!S.aborted)pressGlyph(gi);
     S.landed++;
   }
+  if(!FLOW&&!S.aborted&&!S.next&&!S.doneSent&&c>=S.done){S.doneSent=true;save();emit("passageEnd",{k:S.k+1,s:S.s,once:R.once,stays:true});nextHint();}
   if(c>=S.end){
     if(S.aborted){R.cur=null;R.mode="free";V.detent=null;V.settled=false;return;}
     save();
     if(pressedN>=N)raiseAll();
     emit("passageEnd",{k:S.k+1,s:S.s,once:R.once});
-    if(R.once){R.once=false;R.cur=null;R.mode="free";R.pauseAuto=true;V.detent=null;V.settled=false;return;}
+    if(R.once&&!S.next){R.once=false;R.cur=null;R.mode="free";R.pauseAuto=true;V.detent=null;V.settled=false;return;}
     const[k,s,first]=nextOf(S.k,S.s);startReading(k,s,first);
   }
 }
 // where the needle should be while reading: on the character that is about to rise, moving on as each one leaves
 function readSlot(S,c){
   const s0=slotOf[S.a];
-  if(c<S.lift[0]){const u=ease(c/(S.lift[0]*0.85));return lerp(S.from,s0,u);}
-  for(let j=0;j<S.n-1;j++){if(c<S.lift[j+1]){const gap=S.lift[j+1]-S.lift[j],u=ease((c-S.lift[j])/Math.min(0.32,gap));return lerp(slotOf[S.a+j],slotOf[S.a+j+1],u);}}
+  if(c<S.sing[0]){const u=ease(c/(S.sing[0]*0.85));return lerp(S.from,s0,u);}
+  for(let j=0;j<S.n-1;j++){if(c<S.sing[j+1]){const gap=S.sing[j+1]-S.sing[j],u=ease((c-S.sing[j])/Math.min(0.32,gap));return lerp(slotOf[S.a+j],slotOf[S.a+j+1],u);}}
   return slotOf[S.b];
 }
 const nearYaw=a=>a+TAU*Math.round((V.yaw-a)/TAU);
@@ -601,6 +620,8 @@ function drawReading(){
     if(isF){ox.globalAlpha=1;ox.drawImage(Gs.gold,x-sz/2,y-sz/2,sz,sz);continue;}
     if(w<1){ox.globalAlpha=1-w;ox.drawImage(Gs.red,x-sz/2,y-sz/2,sz,sz);}
     if(w>0){ox.globalAlpha=w;ox.drawImage(Gs.bone,x-sz/2,y-sz/2,sz,sz);}
+    const sg=c-S.sing[j];
+    if(!S.next&&!S.aborted&&sg>-0.08&&sg<1.1&&down<=0){ox.globalAlpha=w*Math.min(1,(sg+0.08)/0.12)*(1-soft(sg/1.1));ox.drawImage(Gs.gold,x-sz/2,y-sz/2,sz,sz);}
   }
   for(const q of L.punct){
     const j=q.o-S.a;if(!(j<S.lifted))continue;
@@ -689,7 +710,7 @@ canvas.addEventListener("pointerdown",e=>{
   R.pauseAuto=false;clearTimeout(ptr.lp);ptr.gath=false;
   if(ptr.grab&&!(R.mode==="read"&&R.cur&&!R.cur.aborted)&&R.mode!=="cast"){ptr.lp=setTimeout(()=>{if(ptr.id!==null&&!ptr.moved){ptr.gath=true;startGather(unitModel(ptr.x,ptr.y)||ptr.grab);}},380);}
   if(R.cur&&!R.cur.aborted)audio.reading(true,R.cur.k);
-  if(ptr.reading){R.held=true;audio.hush();R.cur.voiced=R.cur.lifted;}
+  if(ptr.reading){R.held=true;audio.hush();const S=R.cur;while(S.voiced<S.n&&S.sing[S.voiced]<R.clock+0.12)S.voiced++;}
 });
 canvas.addEventListener("pointermove",e=>{
   if(e.pointerId!==ptr.id)return;
@@ -729,6 +750,7 @@ function tap(x,y){
   if(R.mode==="read"&&R.cur&&!R.cur.aborted&&R.cur.lay&&Math.abs(y-R.cur.lay.hdY)<R.cur.lay.zh*0.75){emit("openChapter",{k:R.cur.k+1,s:R.cur.s});return;}
   if(R.mode==="read"&&R.cur&&!R.cur.aborted){
     const gi=pickRisen(x,y);if(gi>=0){openInfo(gi,true);INFO.fromRead=true;return;}
+    if(!FLOW&&R.clock>=R.cur.done){readOn();return;}
     R.held=false;return;
   }
   const gi=pickSphere(x,y);
@@ -901,7 +923,7 @@ window.Globe={
   state(){return{mode:R.mode,k:R.cur?R.cur.k+1:(V.chap|0)+1,s:R.cur?R.cur.s:0,reading:!!(R.cur&&!R.cur.aborted),pressed:pressedN,total:N,cycle};},
   pause(){if(PAUSED)return;PAUSED=true;if(R.cur&&!R.cur.aborted)abortReading();audio.hush();audio.reading(false);audio.sleep(true);},
   resume(){if(!PAUSED)return;PAUSED=false;audio.sleep(false);if(frame.stopped){frame.stopped=false;frame.last=performance.now()/1000;requestAnimationFrame(frame);}V.settled=false;V.settledAt=simT;},
-  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;},
+  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;if("flow" in o)FLOW=!!o.flow;},
   unlock(){audio.ensure();haptic.arm();}
 };
 $("wit").addEventListener("click",()=>{const S=R.cur;if(S)emit("examine",{k:S.k+1,s:S.s});});

@@ -159,3 +159,4 @@ table.chg td.zhi{font-family:var(--tc)}
 /* shorter screens (16:9 phones, tablets): lift the title clear of the stone */
 @media (min-aspect-ratio:49/100) and (max-aspect-ratio:3/4){#title{top:calc(var(--sat) + 40px);gap:5px}#title .seal{width:32px;height:32px;font-size:20px;margin-bottom:2px}#title .en{display:none}}
 @media (min-aspect-ratio:3/4){#title{top:calc(var(--sat) + 22px);gap:4px}#title .seal{display:none}#title .en,#title .zh{display:none}}
+body.carded #wit{opacity:0!important;pointer-events:none!important}
