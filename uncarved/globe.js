@@ -417,6 +417,9 @@ const haptic=(()=>{
 const STORE="uncarved-v3";
 const pressed=new Uint8Array(N);let pressedN=0,cycle=1,seen=false;
 let PACE=1.7; // how slowly the voice moves through a passage: 1 was the first speed
+let LANG="en"; // "zh": modern Chinese (白話) under the text instead of English
+const ZHT=(window.DDJ_ZH||{}).ch;
+const FBH='"UI Serif TC","Noto Serif TC","Songti TC","PMingLiU",serif';
 let FLOW=false; // false: a risen passage stays until you tap or turn; true: it falls back and the next rises by itself
 const R={mode:"intro",cur:null,held:false,clock:0,posK:0,posS:0,stillDelay:0.9,introAt:0,started:false,autoRead:true,pauseAuto:false,once:false};
 const U={lens:0,touchAmt:0,touchV:0,touch:[0,0,1],focus:-1,focusAmt:0,focusV:0,hiCell:[-9,-9],hiAmt:0,chapA:0,chapAAmt:0,chapB:-1,chapBAmt:0,dim:1,intro:reduce?1:0,bodyA:0,gat:[0,0,1],gatT0:0,gatS:0,gatOn:false};
@@ -462,10 +465,11 @@ function layout(S){
       else{let i=0;while(i<cells.length){let j=Math.min(cells.length,i+per);while(j<cells.length&&cells[j].p!==undefined&&!OPENERS.includes(cells[j].p))j++;push(cells.slice(i,j));i=j;}}
     }
     if(row.length)rows.push(row);
-    ox.font=`400 ${en}px ${FEN}`;
+    ox.font=S.zhL?`400 ${en*1.08}px ${FBH}`:`400 ${en}px ${FEN}`;
     const enL=[];
-    S.lines.forEach((line,i)=>{let c="";for(const w of line.split(" ")){const t=c?c+" "+w:w;if(c&&ox.measureText(t).width>maxW){enL.push({s:c,i});c=w;}else c=t;}enL.push({s:c,i});});
-    const hd=zh*0.62,lhZ=zh*1.32,lhE=en*1.5,gapZE=zh*0.85,hdGap=zh*0.9;
+    if(S.zhL)S.lines.forEach((line,i)=>{let c="";for(const ch of line){const t=c+ch;if(c&&ox.measureText(t).width>maxW&&!"，。；：？！、」』）".includes(ch)){enL.push({s:c,i});c=ch;}else c=t;}enL.push({s:c,i});});
+    else S.lines.forEach((line,i)=>{let c="";for(const w of line.split(" ")){const t=c?c+" "+w:w;if(c&&ox.measureText(t).width>maxW){enL.push({s:c,i});c=w;}else c=t;}enL.push({s:c,i});});
+    const hd=zh*0.62,lhZ=zh*1.32,lhE=en*(S.zhL?1.75:1.5),gapZE=zh*0.85,hdGap=zh*0.9;
     const h=hd+hdGap+rows.length*lhZ+gapZE+enL.length*lhE;
     if(h<=maxH||it>=7){
       const y0=Math.max(10,(H-h)/2),tgt=new Map(),punct=[],yz=y0+hd+hdGap;
@@ -478,15 +482,15 @@ function layout(S){
 }
 function witFill(k,s){
   const rows=WIT[(k+1)+"."+s],note=WNOTE[(k+1)+"."+s],el=$("wit");
-  if(!rows){el.innerHTML=`<div class="more"><b>釋</b> examine this passage ›</div>`;return{tot:0,lit:0,h:el.offsetHeight+18};}
-  let tot=0,lit=0,h='<div class="hd">these lines in other editions</div>';
+  if(!rows){el.innerHTML=`<div class="more"><b>釋</b> ${LANG==="zh"?"細讀這一段":"examine this passage"} ›</div>`;return{tot:0,lit:0,h:el.offsetHeight+18};}
+  let tot=0,lit=0,h=`<div class="hd">${LANG==="zh"?"其他版本中的這幾句":"these lines in other editions"}</div>`;
   for(const[e,t,m,o]of rows){
     const om=new Set(o);let z="";const cs=[...t];
     cs.forEach((c,i)=>{if(om.has(i))z+="<u>·</u>";z+=c==="□"?"<i>□</i>":m[i]==="1"?"<b>"+esc(c)+"</b>":esc(c);if(m[i]==="1")lit++;});
-    tot+=cs.length;h+=`<div class="r"><span class="ed">${WED[e]}</span><span class="zh">${z}</span></div>`;
+    tot+=cs.length;h+=`<div class="r"><span class="ed">${LANG==="zh"?["河上公","傅奕","帛書甲","帛書乙"][e]:WED[e]}</span><span class="zh">${z}</span></div>`;
   }
-  if(note)h+=`<div class="nt">${esc(note)}</div>`;
-  h+=`<div class="more"><b>釋</b> examine this passage ›</div>`;
+  if(note&&LANG!=="zh")h+=`<div class="nt">${esc(note)}</div>`;
+  h+=`<div class="more"><b>釋</b> ${LANG==="zh"?"細讀這一段":"examine this passage"} ›</div>`;
   const narrow=VW.W<480;el.style.setProperty("--wz",((tot>160?13:tot>100?14.5:16)-(narrow&&tot>60?1:0))+"px");
   el.innerHTML=h;
   return{tot,lit,h:el.offsetHeight+18};
@@ -494,7 +498,8 @@ function witFill(k,s){
 function makeStanza(k,s,fromSlot,firstOfChapter){
   const Z=STANZAS[k][s],n=Z.b-Z.a+1;
   const wit=witFill(k,s);
-  const words=Z.lines.join(" ").split(/\s+/).filter(Boolean).length;
+  const zhL=LANG==="zh"&&ZHT&&ZHT[k]&&ZHT[k][s]&&ZHT[k][s].length?ZHT[k][s]:null,lines=zhL||Z.lines;
+  const words=zhL?Math.round(lines.join("").length*0.55):lines.join(" ").split(/\s+/).filter(Boolean).length;
   const base=(reduce?0.14:clamp(words/2.2/n,0.24,0.52))*PACE;
   const dist=Math.abs(slotOf[Z.a]-fromSlot);
   const lead=(firstOfChapter?1.9:clamp(0.55+dist*0.012,0.55,1.7))*Math.sqrt(PACE);
@@ -505,15 +510,15 @@ function makeStanza(k,s,fromSlot,firstOfChapter){
   const sing=new Float64Array(n);let t=lift[n-1]+flight*0.8;
   for(let j=0;j<n;j++){sing[j]=t;t+=base+(PAUSE[+PUNCT[Z.a+j]]||0);}
   const shown=sing[n-1]+0.6;
-  const lens=Z.lines.map(l=>l.length),tot=lens.reduce((a,b)=>a+b,0)||1;
+  const lens=lines.map(l=>l.length),tot=lens.reduce((a,b)=>a+b,0)||1;
   let c=0;const lineT=lens.map(L=>{const v=sing[0]+c/tot*(shown-sing[0]-0.4);c+=L;return v;});
-  const lastWords=(Z.lines[Z.lines.length-1]||"").split(/\s+/).length;
+  const lastWords=zhL?Math.round((lines[lines.length-1]||"").length*0.55):(lines[lines.length-1]||"").split(/\s+/).length;
   const done=lineT[lineT.length-1]+1.2+(wit?1.2:0);
   const tRet=!FLOW?Infinity:Math.max(shown+(2.2+words*0.09)*PACE,lineT[lineT.length-1]+(1.6+lastWords*0.28)*PACE)+(wit?clamp(2.2+wit.tot*0.035+wit.lit*0.05,2.4,7):0);
   const ret=new Float64Array(n);for(let j=0;j<n;j++)ret[j]=tRet+j*0.034*PACE;
-  const S={wit,witIn:lineT[lineT.length-1]+0.9,k,s,a:Z.a,b:Z.b,n,lines:Z.lines,lift,sing,done,doneSent:false,ret,flight,retDur:0.72*Math.sqrt(PACE),lineT,enOut:tRet,end:FLOW?ret[n-1]+0.72*Math.sqrt(PACE)+0.45:Infinity,from:fromSlot,lead,lifted:0,landed:0,voiced:0,aborted:false,first:firstOfChapter,pos:[],rf:[]};
+  const S={wit,witIn:lineT[lineT.length-1]+0.9,k,s,a:Z.a,b:Z.b,n,lines,zhL:!!zhL,lift,sing,done,doneSent:false,ret,flight,retDur:0.72*Math.sqrt(PACE),lineT,enOut:tRet,end:FLOW?ret[n-1]+0.72*Math.sqrt(PACE)+0.45:Infinity,from:fromSlot,lead,lifted:0,landed:0,voiced:0,aborted:false,first:firstOfChapter,pos:[],rf:[]};
   S.lay=layout(S);
-  $("live").textContent=glyphs.slice(Z.a,Z.b+1).join("")+" — "+Z.lines.join(" ");
+  $("live").textContent=glyphs.slice(Z.a,Z.b+1).join("")+" — "+lines.join(zhL?"":" ");
   return S;
 }
 function startReading(k,s,first){
@@ -585,7 +590,7 @@ function sprites(S){
     red:sprite(box,box,g=>{g.font=fz;g.fillStyle="#d9482b";g.fillText(ch,box/2,box/2);}),
     gold:sprite(box,box,g=>{g.font=fz;g.lineWidth=Math.max(2,L.zh*0.14);g.strokeStyle=HALO;g.strokeText(ch,box/2,box/2);g.fillStyle="#f2c46b";g.fillText(ch,box/2,box/2);})});}
   L.ps=new Map();for(const q of L.punct)if(!L.ps.has(q.p))L.ps.set(q.p,sprite(box,box,g=>{g.font=fz;g.fillStyle="#9d9584";g.fillText(q.p,box/2,box/2);}));
-  const fe=`400 ${L.en.toFixed(1)}px ${FEN}`;ox.font=fe;
+  const fe=S.zhL?`400 ${(L.en*1.08).toFixed(1)}px ${FBH}`:`400 ${L.en.toFixed(1)}px ${FEN}`;ox.font=fe;
   for(const l of L.enL){const w=ox.measureText(l.s).width+14,h=L.en*1.7;l.w=w;l.h=h;
     l.img=sprite(w,h,g=>{g.font=fe;g.lineWidth=4;g.strokeStyle=HALO;g.strokeText(l.s,w/2,h/2);g.fillStyle="#e6dcc6";g.fillText(l.s,w/2,h/2);});}
   const ht=`第${cn(S.k+1)}章　${CH[S.k][0]}`,hf=`700 ${(L.zh*0.5).toFixed(1)}px ${FZH}`;ox.font=hf;const hw=ox.measureText(ht).width+20;
@@ -869,7 +874,7 @@ function tick(rdt){
   // the chapter you are turning past, named at the bottom
   const freeish=R.mode==="free"||(R.mode==="read"&&R.cur&&R.cur.aborted);
   const moving=freeish&&(touching||Math.abs(V.vy)>0.02||!V.settled||performance.now()<wheelUntil);
-  if(moving&&INFO.gi<0){whereUntil=simT+1.4;if(V.chap!==whereK){whereK=V.chap;where.innerHTML=`第${cn(whereK+1)}章　${CH[whereK][0]}<small>chapter ${whereK+1}</small>`;}}
+  if(moving&&INFO.gi<0){whereUntil=simT+1.4;if(V.chap!==whereK){whereK=V.chap;where.innerHTML=`第${cn(whereK+1)}章　${CH[whereK][0]}${LANG==="zh"?"":`<small>chapter ${whereK+1}</small>`}`;}}
   where.classList.toggle("on",simT<whereUntil&&freeish&&INFO.gi<0);
   {const S=R.cur,on=!!(S&&S.wit&&!S.aborted&&R.mode==="read"&&R.clock>=S.witIn&&R.clock<S.enOut+0.15&&INFO.gi<0);if(on!==U.witOn){U.witOn=on;$("wit").classList.toggle("on",on);}}
   {const on=R.mode==="intro"||(R.cur&&R.cur.first&&R.cur.lifted===0&&!R.cur.aborted&&!U.titleDone);if(!on&&R.cur&&R.cur.lifted>0)U.titleDone=true;if(on!==U.titleOn){U.titleOn=on;$("title").classList.toggle("on",on);}}
@@ -923,7 +928,7 @@ window.Globe={
   state(){return{mode:R.mode,k:R.cur?R.cur.k+1:(V.chap|0)+1,s:R.cur?R.cur.s:0,reading:!!(R.cur&&!R.cur.aborted),pressed:pressedN,total:N,cycle};},
   pause(){if(PAUSED)return;PAUSED=true;if(R.cur&&!R.cur.aborted)abortReading();audio.hush();audio.reading(false);audio.sleep(true);},
   resume(){if(!PAUSED)return;PAUSED=false;audio.sleep(false);if(frame.stopped){frame.stopped=false;frame.last=performance.now()/1000;requestAnimationFrame(frame);}V.settled=false;V.settledAt=simT;},
-  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;if("flow" in o)FLOW=!!o.flow;},
+  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;if("flow" in o)FLOW=!!o.flow;if("lang" in o){LANG=o.lang==="zh"&&ZHT?"zh":"en";whereK=-1;}},
   unlock(){audio.ensure();haptic.arm();}
 };
 $("wit").addEventListener("click",()=>{const S=R.cur;if(S)emit("examine",{k:S.k+1,s:S.s});});

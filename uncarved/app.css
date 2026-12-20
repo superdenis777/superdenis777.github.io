@@ -160,3 +160,10 @@ table.chg td.zhi{font-family:var(--tc)}
 @media (min-aspect-ratio:49/100) and (max-aspect-ratio:3/4){#title{top:calc(var(--sat) + 40px);gap:5px}#title .seal{width:32px;height:32px;font-size:20px;margin-bottom:2px}#title .en{display:none}}
 @media (min-aspect-ratio:3/4){#title{top:calc(var(--sat) + 22px);gap:4px}#title .seal{display:none}#title .en,#title .zh{display:none}}
 body.carded #wit{opacity:0!important;pointer-events:none!important}
+/* 中文 mode */
+.pass .en.bh{font:400 1.02em/1.9 var(--tc);letter-spacing:.06em;color:var(--bone2)}
+body.zh #title .en{display:none}
+body.zh .prose p,body.zh .gest span{font-family:var(--tc);line-height:1.9;letter-spacing:.03em}
+body.zh .gest em{font-family:var(--tc);font-style:normal;font-weight:700}
+body.zh .nav button b,body.zh .set label,body.zh .pill,body.zh .exb,body.zh .tip,body.zh .ver,body.zh .toast,body.zh .note,body.zh .prog small,body.zh h2,body.zh .sec,body.zh .label{font-family:var(--tc);font-style:normal}
+body.zh .set small,body.zh .gest span,body.zh .note{font-style:normal}
