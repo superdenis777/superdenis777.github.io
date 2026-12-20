@@ -7,6 +7,11 @@ const D10="〇一二三四五六七八九",cn=n=>n<10?D10[n]:n<20?"十"+(n%10?D1
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const zhWrap=s=>esc(s).replace(/([㐀-鿿\u{20000}-\u{2ffff}□﹦][㐀-鿿\u{20000}-\u{2ffff}□﹦，。；：？！、「」]*)/gu,'<span class="zhi">$1</span>');
 const NCH=81,G=window.Globe||{};
+const VERSION="3.3";
+// Where a coffee can be left. Empty: no link anywhere. Never shown in the Google Play build (its rules on outside payments).
+const SUPPORT_URL="";
+const NB=window.NativeBridge,CHANNEL=NB&&NB.channel?NB.channel():(NB?"direct":"web");
+const canSupport=!!SUPPORT_URL&&CHANNEL!=="play";
 
 // ---------- settings ----------
 const SKEY="uncarved-settings";
@@ -71,10 +76,13 @@ function renderLib(){
   for(let k=0;k<NCH;k++){const [zh,en]=D.TITLES[k];
     h+=`<button data-ch="${k+1}" class="${st.k===k+1?"here":""}"><span class="n">${k+1}</span><span class="zh">${esc(zh)}</span><span class="en">${esc(en)}</span><span class="l">${esc(firstLine(k))}</span></button>`;}
   h+="</div>";
+  if(canSupport)h+=`<p class="tip">Uncarved is free, with nothing to buy and nothing collected.<br>If it gave you something, <a href="${esc(SUPPORT_URL)}" target="_blank" rel="noopener">leave a coffee</a>.</p>`;
+  h+=`<p class="ver">Uncarved ${VERSION} · <a href="#" data-x="privacy">privacy</a></p>`;
   const p=$("lib").querySelector(".panel");p.innerHTML=h;
   const here=p.querySelector(".here");if(here)setTimeout(()=>here.scrollIntoView({block:"center"}),60);
 }
 $("lib").addEventListener("click",e=>{
+  const a=e.target.closest("a[data-x]");if(a){e.preventDefault();closeTop(false);setTimeout(()=>openPage(a.dataset.x),80);return;}
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.ch){const k=+b.dataset.ch;closeTop(false);setTimeout(()=>openChapter(k),80);return;}
   const go=b.dataset.go;closeTop(false);
@@ -204,7 +212,7 @@ $("gloss").addEventListener("click",hideGloss);
 // ---------- pages: how to hold it, the book, settings ----------
 function openPage(p){openPanel("sheet",()=>renderPage(p));}
 function renderPage(p){
-  const sh=$("sheet").querySelector(".sheetIn");let h=`<div class="hdr"><button data-x="close" aria-label="Close">✕</button><span class="mid">${{intro:"用",book:"經",settings:"設"}[p]}</span><span style="width:44px"></span></div><div class="page prose">`;
+  const sh=$("sheet").querySelector(".sheetIn");let h=`<div class="hdr"><button data-x="close" aria-label="Close">✕</button><span class="mid">${{intro:"用",book:"經",settings:"設",privacy:"私"}[p]}</span><span style="width:44px"></span></div><div class="page prose">`;
   if(p==="intro"){
     h+=`<h2>How to hold it</h2><p>The whole of the Tao Te Ching is carved on this stone: 81 chapters, 5,286 characters, one spiral groove from the north pole to the south. Nothing on it needs explaining before you touch it.</p>
     <div class="gest">
@@ -231,6 +239,11 @@ function renderPage(p){
     h+=`<h2>Settings</h2><div class="set">${sw("sound","Sound","the voice, the strings, the bowl")}${sw("haptics","Vibration","a tick under the finger")}${sw("autoRead","Read when still","the passage under the lens rises when the stone rests")}${sw("pinyin","Pinyin in chapters","the reading above each character")}
     <label>Text size<span class="seg">${[[.9,"S"],[1,"M"],[1.15,"L"]].map(([v,t])=>`<button data-size="${v}" class="${S.size==v?"on":""}">${t}</button>`).join("")}</span></label></div>
     <p class="note" style="margin-top:24px">Your place and what you have read are kept on this device only. Nothing is collected or sent anywhere.</p>`;
+  }else if(p==="privacy"){
+    h+=`<h2>Privacy</h2><p>Uncarved collects nothing. It has no accounts, no analytics, no advertising and no tracking, and the app on a phone does not use the internet at all.</p>
+    <p>Your settings, your place on the stone and how much you have read are kept on your own device, and leave it only if you share a card yourself. Uninstalling the app, or clearing this site’s data in your browser, removes them.</p>
+    <p>The app asks for no permissions. A share card is made on your device and handed to whatever app you choose.</p>
+    <p class="note">Uncarved ${VERSION}. The same statement is online at superdenis777.github.io/uncarved/privacy/</p>`;
   }
   h+="</div>";sh.innerHTML=h;
 }

@@ -152,3 +152,10 @@ table.chg td.zhi{font-family:var(--tc)}
 #oracle .row{flex-wrap:nowrap}
 #oracle .row .pill{padding:9px 12px;letter-spacing:.03em;white-space:nowrap}
 @media (max-width:360px){#oracle .row .pill{padding:8px 9px;font-size:14px}}
+.tip{font:italic 400 16px/1.5 var(--disp);color:var(--bone2);text-align:center;margin:34px 6px 0}
+.tip a{color:var(--red2);text-decoration:none;border-bottom:1px solid rgba(239,106,76,.4)}
+.ver{font:400 12px/1 var(--disp);letter-spacing:.14em;color:var(--muted);text-align:center;margin:26px 0 calc(18px + var(--sab,0px))}
+.ver a{color:var(--muted)}
+/* shorter screens (16:9 phones, tablets): lift the title clear of the stone */
+@media (min-aspect-ratio:49/100) and (max-aspect-ratio:3/4){#title{top:calc(var(--sat) + 40px);gap:5px}#title .seal{width:32px;height:32px;font-size:20px;margin-bottom:2px}#title .en{display:none}}
+@media (min-aspect-ratio:3/4){#title{top:calc(var(--sat) + 22px);gap:4px}#title .seal{display:none}#title .en,#title .zh{display:none}}
