@@ -416,6 +416,7 @@ const haptic=(()=>{
 // ---------- state ----------
 const STORE="uncarved-v3";
 const pressed=new Uint8Array(N);let pressedN=0,cycle=1,seen=false;
+let PACE=1.7; // how slowly a passage rises and is read: 1 was the first speed
 const R={mode:"intro",cur:null,held:false,clock:0,posK:0,posS:0,stillDelay:0.9,introAt:0,started:false,autoRead:true,pauseAuto:false,once:false};
 const U={lens:0,touchAmt:0,touchV:0,touch:[0,0,1],focus:-1,focusAmt:0,focusV:0,hiCell:[-9,-9],hiAmt:0,chapA:0,chapAAmt:0,chapB:-1,chapBAmt:0,dim:1,intro:reduce?1:0,bodyA:0,gat:[0,0,1],gatT0:0,gatS:0,gatOn:false};
 const RIP=new Float32Array([0,0,1,-99,0,0,1,-99,0,0,1,-99,0,0,1,-99]);let ripI=0;
@@ -492,18 +493,18 @@ function makeStanza(k,s,fromSlot,firstOfChapter){
   const Z=STANZAS[k][s],n=Z.b-Z.a+1;
   const wit=witFill(k,s);
   const words=Z.lines.join(" ").split(/\s+/).filter(Boolean).length;
-  const base=reduce?0.14:clamp(words/2.2/n,0.24,0.52);
+  const base=(reduce?0.14:clamp(words/2.2/n,0.24,0.52))*PACE;
   const dist=Math.abs(slotOf[Z.a]-fromSlot);
-  const lead=firstOfChapter?1.9:clamp(0.55+dist*0.012,0.55,1.7);
+  const lead=(firstOfChapter?1.9:clamp(0.55+dist*0.012,0.55,1.7))*Math.sqrt(PACE);
   const lift=new Float64Array(n);let t=lead;
   for(let j=0;j<n;j++){lift[j]=t;t+=base+(PAUSE[+PUNCT[Z.a+j]]||0);}
-  const flight=reduce?0.5:1.05,shown=lift[n-1]+flight;
+  const flight=(reduce?0.5:1.05)*Math.sqrt(PACE),shown=lift[n-1]+flight;
   const lens=Z.lines.map(l=>l.length),tot=lens.reduce((a,b)=>a+b,0)||1;
   let c=0;const lineT=lens.map(L=>{const v=lift[0]+0.6+c/tot*(shown-lift[0]-0.4);c+=L;return v;});
   const lastWords=(Z.lines[Z.lines.length-1]||"").split(/\s+/).length;
-  const tRet=Math.max(shown+2.2+words*0.09,lineT[lineT.length-1]+1.6+lastWords*0.28)+(wit?clamp(2.2+wit.tot*0.035+wit.lit*0.05,2.4,7):0);
-  const ret=new Float64Array(n);for(let j=0;j<n;j++)ret[j]=tRet+j*0.034;
-  const S={wit,witIn:lineT[lineT.length-1]+0.9,k,s,a:Z.a,b:Z.b,n,lines:Z.lines,lift,ret,flight,retDur:0.72,lineT,enOut:tRet,end:ret[n-1]+0.72+0.45,from:fromSlot,lead,lifted:0,landed:0,voiced:0,aborted:false,first:firstOfChapter,pos:[],rf:[]};
+  const tRet=Math.max(shown+(2.2+words*0.09)*PACE,lineT[lineT.length-1]+(1.6+lastWords*0.28)*PACE)+(wit?clamp(2.2+wit.tot*0.035+wit.lit*0.05,2.4,7):0);
+  const ret=new Float64Array(n);for(let j=0;j<n;j++)ret[j]=tRet+j*0.034*PACE;
+  const S={wit,witIn:lineT[lineT.length-1]+0.9,k,s,a:Z.a,b:Z.b,n,lines:Z.lines,lift,ret,flight,retDur:0.72*Math.sqrt(PACE),lineT,enOut:tRet,end:ret[n-1]+0.72*Math.sqrt(PACE)+0.45,from:fromSlot,lead,lifted:0,landed:0,voiced:0,aborted:false,first:firstOfChapter,pos:[],rf:[]};
   S.lay=layout(S);
   $("live").textContent=glyphs.slice(Z.a,Z.b+1).join("")+" — "+Z.lines.join(" ");
   return S;
@@ -900,7 +901,7 @@ window.Globe={
   state(){return{mode:R.mode,k:R.cur?R.cur.k+1:(V.chap|0)+1,s:R.cur?R.cur.s:0,reading:!!(R.cur&&!R.cur.aborted),pressed:pressedN,total:N,cycle};},
   pause(){if(PAUSED)return;PAUSED=true;if(R.cur&&!R.cur.aborted)abortReading();audio.hush();audio.reading(false);audio.sleep(true);},
   resume(){if(!PAUSED)return;PAUSED=false;audio.sleep(false);if(frame.stopped){frame.stopped=false;frame.last=performance.now()/1000;requestAnimationFrame(frame);}V.settled=false;V.settledAt=simT;},
-  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;},
+  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;},
   unlock(){audio.ensure();haptic.arm();}
 };
 $("wit").addEventListener("click",()=>{const S=R.cur;if(S)emit("examine",{k:S.k+1,s:S.s});});

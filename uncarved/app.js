@@ -15,9 +15,9 @@ const canSupport=!!SUPPORT_URL&&CHANNEL!=="play";
 
 // ---------- settings ----------
 const SKEY="uncarved-settings";
-const S=Object.assign({sound:true,haptics:true,autoRead:true,pinyin:true,size:1},JSON.parse(localStorage.getItem(SKEY)||"{}"));
+const S=Object.assign({sound:true,haptics:true,autoRead:true,pinyin:true,size:1,pace:1.7},JSON.parse(localStorage.getItem(SKEY)||"{}"));
 const saveS=()=>{localStorage.setItem(SKEY,JSON.stringify(S));apply();};
-function apply(){if(G.set)G.set({sound:S.sound,haptics:S.haptics,autoRead:S.autoRead});document.documentElement.style.setProperty("--fs",S.size);}
+function apply(){if(G.set)G.set({sound:S.sound,haptics:S.haptics,autoRead:S.autoRead,pace:S.pace});document.documentElement.style.setProperty("--fs",S.size);}
 apply();
 
 // ---------- the text, cut into passages as the globe cuts it ----------
@@ -237,6 +237,7 @@ function renderPage(p){
   }else if(p==="settings"){
     const sw=(k,t,sub)=>`<label>${t}${sub?`<small>${sub}</small>`:""}<input class="sw" type="checkbox" data-s="${k}" ${S[k]?"checked":""}></label>`;
     h+=`<h2>Settings</h2><div class="set">${sw("sound","Sound","the voice, the strings, the bowl")}${sw("haptics","Vibration","a tick under the finger")}${sw("autoRead","Read when still","the passage under the lens rises when the stone rests")}${sw("pinyin","Pinyin in chapters","the reading above each character")}
+    <label>Pace<small>how a passage is read</small><span class="seg">${[[2.4,"Slow"],[1.7,"Calm"],[1,"Quick"]].map(([v,t])=>`<button data-pace="${v}" class="${S.pace==v?"on":""}">${t}</button>`).join("")}</span></label>
     <label>Text size<span class="seg">${[[.9,"S"],[1,"M"],[1.15,"L"]].map(([v,t])=>`<button data-size="${v}" class="${S.size==v?"on":""}">${t}</button>`).join("")}</span></label></div>
     <p class="note" style="margin-top:24px">Your place and what you have read are kept on this device only. Nothing is collected or sent anywhere.</p>`;
   }else if(p==="privacy"){
@@ -248,7 +249,7 @@ function renderPage(p){
   h+="</div>";sh.innerHTML=h;
 }
 $("sheet").addEventListener("change",e=>{const i=e.target.closest("[data-s]");if(!i)return;S[i.dataset.s]=i.checked;saveS();});
-$("sheet").addEventListener("click",e=>{const b=e.target.closest("[data-size]");if(!b)return;S.size=+b.dataset.size;saveS();renderPage("settings");});
+$("sheet").addEventListener("click",e=>{const b=e.target.closest("[data-size],[data-pace]");if(!b)return;if(b.dataset.pace)S.pace=+b.dataset.pace;else S.size=+b.dataset.size;saveS();renderPage("settings");});
 
 // ---------- ask the Way ----------
 let asked=null;
