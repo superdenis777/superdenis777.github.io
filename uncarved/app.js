@@ -7,7 +7,7 @@ const D10="〇一二三四五六七八九",cn=n=>n<10?D10[n]:n<20?"十"+(n%10?D1
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const zhWrap=s=>esc(s).replace(/([㐀-鿿\u{20000}-\u{2ffff}□﹦][㐀-鿿\u{20000}-\u{2ffff}□﹦，。；：？！、「」]*)/gu,'<span class="zhi">$1</span>');
 const NCH=81,G=window.Globe||{};
-const VERSION="3.3";
+const VERSION="3.4";
 // Where a coffee can be left. Empty: no link anywhere. Never shown in the Google Play build (its rules on outside payments).
 const SUPPORT_URL="";
 const NB=window.NativeBridge,CHANNEL=NB&&NB.channel?NB.channel():(NB?"direct":"web");
