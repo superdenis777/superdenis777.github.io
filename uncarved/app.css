@@ -167,3 +167,5 @@ body.zh .prose p,body.zh .gest span{font-family:var(--tc);line-height:1.9;letter
 body.zh .gest em{font-family:var(--tc);font-style:normal;font-weight:700}
 body.zh .nav button b,body.zh .set label,body.zh .pill,body.zh .exb,body.zh .tip,body.zh .ver,body.zh .toast,body.zh .note,body.zh .prog small,body.zh h2,body.zh .sec,body.zh .label{font-family:var(--tc);font-style:normal}
 body.zh .set small,body.zh .gest span,body.zh .note{font-style:normal}
+.seg button{white-space:nowrap}.set label{gap:8px}
+body.zh .set label{white-space:nowrap}body.zh .set label small{white-space:normal}

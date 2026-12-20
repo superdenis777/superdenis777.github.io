@@ -418,7 +418,7 @@ const STORE="uncarved-v3";
 const pressed=new Uint8Array(N);let pressedN=0,cycle=1,seen=false;
 let PACE=1.7; // how slowly the voice moves through a passage: 1 was the first speed
 let LANG="en"; // "zh": modern Chinese (白話) under the text instead of English
-const ZHT=(window.DDJ_ZH||{}).ch;
+const ZHT=(window.DDJ_ZH||{}).ch,HBH=(window.DDJ_HANS||{}).bh;let HANS=false;
 const FBH='"UI Serif TC","Noto Serif TC","Songti TC","PMingLiU",serif';
 let FLOW=false; // false: a risen passage stays until you tap or turn; true: it falls back and the next rises by itself
 const R={mode:"intro",cur:null,held:false,clock:0,posK:0,posS:0,stillDelay:0.9,introAt:0,started:false,autoRead:true,pauseAuto:false,once:false};
@@ -482,15 +482,15 @@ function layout(S){
 }
 function witFill(k,s){
   const rows=WIT[(k+1)+"."+s],note=WNOTE[(k+1)+"."+s],el=$("wit");
-  if(!rows){el.innerHTML=`<div class="more"><b>釋</b> ${LANG==="zh"?"細讀這一段":"examine this passage"} ›</div>`;return{tot:0,lit:0,h:el.offsetHeight+18};}
-  let tot=0,lit=0,h=`<div class="hd">${LANG==="zh"?"其他版本中的這幾句":"these lines in other editions"}</div>`;
+  if(!rows){el.innerHTML=`<div class="more"><b>釋</b> ${LANG==="zh"?(HANS?"细读这一段":"細讀這一段"):"examine this passage"} ›</div>`;return{tot:0,lit:0,h:el.offsetHeight+18};}
+  let tot=0,lit=0,h=`<div class="hd">${LANG==="zh"?(HANS?"其他版本中的这几句":"其他版本中的這幾句"):"these lines in other editions"}</div>`;
   for(const[e,t,m,o]of rows){
     const om=new Set(o);let z="";const cs=[...t];
     cs.forEach((c,i)=>{if(om.has(i))z+="<u>·</u>";z+=c==="□"?"<i>□</i>":m[i]==="1"?"<b>"+esc(c)+"</b>":esc(c);if(m[i]==="1")lit++;});
-    tot+=cs.length;h+=`<div class="r"><span class="ed">${LANG==="zh"?["河上公","傅奕","帛書甲","帛書乙"][e]:WED[e]}</span><span class="zh">${z}</span></div>`;
+    tot+=cs.length;h+=`<div class="r"><span class="ed">${LANG==="zh"?(HANS?["河上公","傅奕","帛书甲","帛书乙"]:["河上公","傅奕","帛書甲","帛書乙"])[e]:WED[e]}</span><span class="zh">${z}</span></div>`;
   }
   if(note&&LANG!=="zh")h+=`<div class="nt">${esc(note)}</div>`;
-  h+=`<div class="more"><b>釋</b> ${LANG==="zh"?"細讀這一段":"examine this passage"} ›</div>`;
+  h+=`<div class="more"><b>釋</b> ${LANG==="zh"?(HANS?"细读这一段":"細讀這一段"):"examine this passage"} ›</div>`;
   const narrow=VW.W<480;el.style.setProperty("--wz",((tot>160?13:tot>100?14.5:16)-(narrow&&tot>60?1:0))+"px");
   el.innerHTML=h;
   return{tot,lit,h:el.offsetHeight+18};
@@ -498,7 +498,7 @@ function witFill(k,s){
 function makeStanza(k,s,fromSlot,firstOfChapter){
   const Z=STANZAS[k][s],n=Z.b-Z.a+1;
   const wit=witFill(k,s);
-  const zhL=LANG==="zh"&&ZHT&&ZHT[k]&&ZHT[k][s]&&ZHT[k][s].length?ZHT[k][s]:null,lines=zhL||Z.lines;
+  const ZS=HANS?HBH:ZHT,zhL=LANG==="zh"&&ZS&&ZS[k]&&ZS[k][s]&&ZS[k][s].length?ZS[k][s]:null,lines=zhL||Z.lines;
   const words=zhL?Math.round(lines.join("").length*0.55):lines.join(" ").split(/\s+/).filter(Boolean).length;
   const base=(reduce?0.14:clamp(words/2.2/n,0.24,0.52))*PACE;
   const dist=Math.abs(slotOf[Z.a]-fromSlot);
@@ -928,7 +928,7 @@ window.Globe={
   state(){return{mode:R.mode,k:R.cur?R.cur.k+1:(V.chap|0)+1,s:R.cur?R.cur.s:0,reading:!!(R.cur&&!R.cur.aborted),pressed:pressedN,total:N,cycle};},
   pause(){if(PAUSED)return;PAUSED=true;if(R.cur&&!R.cur.aborted)abortReading();audio.hush();audio.reading(false);audio.sleep(true);},
   resume(){if(!PAUSED)return;PAUSED=false;audio.sleep(false);if(frame.stopped){frame.stopped=false;frame.last=performance.now()/1000;requestAnimationFrame(frame);}V.settled=false;V.settledAt=simT;},
-  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;if("flow" in o)FLOW=!!o.flow;if("lang" in o){LANG=o.lang==="zh"&&ZHT?"zh":"en";whereK=-1;}},
+  set(o){if("sound" in o)audio.mute(!o.sound);if("haptics" in o)HAPTIC_ON=!!o.haptics;if("autoRead" in o)R.autoRead=!!o.autoRead;if("pace" in o)PACE=+o.pace||1.7;if("flow" in o)FLOW=!!o.flow;if("lang" in o){LANG=o.lang==="zh"&&ZHT?"zh":"en";HANS=!!o.hans&&!!HBH;whereK=-1;}},
   unlock(){audio.ensure();haptic.arm();}
 };
 $("wit").addEventListener("click",()=>{const S=R.cur;if(S)emit("examine",{k:S.k+1,s:S.s});});

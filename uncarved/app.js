@@ -15,16 +15,22 @@ const canSupport=!!SUPPORT_URL&&CHANNEL!=="play";
 
 // ---------- settings ----------
 const SKEY="uncarved-settings";
-const S=Object.assign({sound:true,haptics:true,autoRead:true,pinyin:true,size:1,pace:1.7,flow:false,lang:/^zh/i.test(navigator.language||"")?"zh":"en"},JSON.parse(localStorage.getItem(SKEY)||"{}"));
+const S=Object.assign({sound:true,haptics:true,autoRead:true,pinyin:true,size:1,pace:1.7,flow:false,lang:(l=>/^zh/.test(l)?(/hant|tw|hk|mo/.test(l)?"zh":"hans"):"en")((navigator.language||"").toLowerCase())},JSON.parse(localStorage.getItem(SKEY)||"{}"));
 const saveS=()=>{localStorage.setItem(SKEY,JSON.stringify(S));apply();};
 const ZT=(window.DDJ_ZH||{}).ch;
-const isZh=()=>S.lang==="zh"&&!!ZT;
-const tr=(en,z)=>isZh()?z:en;
+const HS=window.DDJ_HANS;
+const isZh=()=>S.lang!=="en"&&!!ZT;
+const isHans=()=>S.lang==="hans"&&!!HS&&!!ZT;
+const HMAP=new Map();if(HS)for(let i=0;i<HS.map.length;i+=2)HMAP.set(HS.map[i],HS.map[i+1]);
+const toHans=t=>isHans()?[...t].map(c=>HMAP.get(c)||c).join(""):t;
+const tr=(en,z)=>isZh()?toHans(z):en;
+const kz=c=>{const z=window.DDJ_ZH&&window.DDJ_ZH.key;if(!isZh()||!z||!z[c])return null;return isHans()&&HS.key&&HS.key[c]?HS.key[c]:z[c];};
+const ttl=k=>isHans()?HS.titles[k]:D.TITLES[k][0];
 const WEDZ=["河上公","傅奕","帛書甲","帛書乙"];
-const edName=e=>isZh()?WEDZ[e]:D.WED[e];
-function apply(){if(G.set)G.set({sound:S.sound,haptics:S.haptics,autoRead:S.autoRead,pace:S.pace,flow:S.flow,lang:isZh()?"zh":"en"});document.documentElement.style.setProperty("--fs",S.size);
-  document.documentElement.lang=isZh()?"zh-Hant":"en";document.body.classList.toggle("zh",isZh());
-  if(isZh()&&!apply.fz&&document.fonts){apply.fz=1;const t=[...new Set(ZT.flat(2).join(""))].join("");document.fonts.load('400 20px "UI Serif TC"',t).catch(()=>{});}
+const edName=e=>isZh()?toHans(WEDZ[e]):D.WED[e];
+function apply(){if(G.set)G.set({sound:S.sound,haptics:S.haptics,autoRead:S.autoRead,pace:S.pace,flow:S.flow,lang:isZh()?"zh":"en",hans:isHans()});document.documentElement.style.setProperty("--fs",S.size);
+  document.documentElement.lang=isHans()?"zh-Hans":isZh()?"zh-Hant":"en";document.body.classList.toggle("zh",isZh());
+  if(isZh()&&apply.fz!==S.lang&&document.fonts){apply.fz=S.lang;const t=[...new Set((isHans()?HS.bh:ZT).flat(2).join(""))].join("");document.fonts.load('400 20px "UI Serif TC"',t).catch(()=>{});}
   const hint=$("hint");if(hint)hint.textContent=tr("turn it with a finger · let go, and it reads","用手指轉動它 · 放手，它便誦讀");}
 apply();
 
@@ -42,11 +48,12 @@ function passages(k){
   }
   parts.push(cur);
   const en=D.DATA.en[k].split("\n\n");
-  const bh=ZT&&ZT[k]?ZT[k]:[];
-  return parts.map((zh,s)=>({zh,en:en[s]||"",bh:(bh[s]||[]).join("\n"),a:cuts[s],b:cuts[s+1]}));
+  const bh=isHans()?HS.bh[k]:ZT&&ZT[k]?ZT[k]:[];
+  let off=0;const ht=isHans()?HS.text[k]:null;
+  return parts.map((zt,s)=>{const zh=ht?ht.slice(off,off+zt.length):zt;off+=zt.length;return{zh,zt,en:en[s]||"",bh:(bh[s]||[]).join("\n"),a:cuts[s],b:cuts[s+1]};});
 }
 const tl=p=>isZh()&&p.bh?p.bh:p.en;
-const firstLine=k=>{const t=D.DATA.ch[k][1];const m=t.match(/^[^，。；：？！]+/);return m?m[0]:t.slice(0,8);};
+const firstLine=k=>{const t=isHans()?HS.text[k]:D.DATA.ch[k][1];const m=t.match(/^[^，。；：？！]+/);return m?m[0]:t.slice(0,8);};
 
 // ---------- panels and the back button ----------
 const stack=[];
@@ -83,7 +90,7 @@ function renderLib(){
   </div>
   <div class="prog"><small>${st.pressed?tr(`${st.pressed.toLocaleString()} of ${st.total.toLocaleString()} characters read into the stone`,`石上已讀 ${st.pressed} 字，共 ${st.total} 字`):tr("Nothing read into the stone yet","石上還沒有讀過的字")}</small><div class="bar"><i style="width:${pct}%"></i></div></div>
   <div class="label">${tr("The eighty-one chapters","八十一章")}</div><div class="chlist">`;
-  for(let k=0;k<NCH;k++){const [zh,en]=D.TITLES[k];
+  for(let k=0;k<NCH;k++){const zh=ttl(k),en=D.TITLES[k][1];
     h+=`<button data-ch="${k+1}" class="${st.k===k+1?"here":""}"><span class="n">${k+1}</span><span class="zh">${esc(zh)}</span>${isZh()?"":`<span class="en">${esc(en)}</span>`}<span class="l">${esc(firstLine(k))}</span></button>`;}
   h+="</div>";
   if(canSupport)h+=`<p class="tip">${tr("Uncarved is free, with nothing to buy and nothing collected.<br>If it gave you something, ","樸是免費的，沒有要買的東西，也不收集任何資料。<br>如果它給了你什麼，可以")}<a href="${esc(SUPPORT_URL)}" target="_blank" rel="noopener">${tr("leave a coffee","請我喝杯咖啡")}</a>${tr(".","。")}</p>`;
@@ -109,10 +116,10 @@ function openChapter(k,section){
   setTimeout(()=>{if(section){const el=sh.querySelector("#sec-"+section);if(el)el.scrollIntoView({behavior:"smooth"});}else sh.scrollTop=0;},section?420:0);
 }
 function chapterHTML(k){
-  const i=k-1,[zh,en]=D.TITLES[i],cm=C().ch[k]||{};
+  const i=k-1,zh=ttl(i),en=D.TITLES[i][1],cm=C().ch[k]||{};
   const ps=passages(i),py=D.PY[i];
   let h=`<div class="hdr"><button data-x="close" aria-label="Close">✕</button><span class="mid">第${cn(k)}章</span><span><button data-x="prev" aria-label="Previous chapter">‹</button><button data-x="next" aria-label="Next chapter">›</button></span></div><div class="page">
-  <div class="hero"><div class="num">${k}</div><div class="zh">${esc(zh)}</div>${S.lang==="zh"&&ZT?"":`<div class="en">${esc(en)}</div>`}</div>`;
+  <div class="hero"><div class="num">${k}</div><div class="zh">${esc(zh)}</div>${isZh()?"":`<div class="en">${esc(en)}</div>`}</div>`;
   if(cm.lead&&!isZh())h+=`<p class="lead">${zhWrap(cm.lead)}</p>`;
   h+=`<div class="acts"><button class="pill red" data-x="globe">${tr("Read it on the stone","在石上讀")}</button><button class="pill" data-x="share">${tr("Share","分享")}</button></div>`;
   ps.forEach((p,s)=>{
@@ -131,15 +138,15 @@ function chapterHTML(k){
   }
   // the key words in this chapter
   const seen=new Set(),kw=[];for(const c of glyphsOf(i)){if(D.KEY[c]&&!seen.has(c)){seen.add(c);kw.push(c);}}
-  if(kw.length){h+=`<h3 class="sec">${tr("Key words","關鍵字（英文）")}</h3><div class="kw">`+kw.map(c=>`<div><b>${c}</b><em>${esc(D.KEY[c].en)}</em><p>${zhWrap(D.KEY[c].note)}</p></div>`).join("")+`</div>`;}
+  if(kw.length){h+=`<h3 class="sec">${tr("Key words","關鍵字")}</h3><div class="kw">`+kw.map(c=>{const z=kz(c);return z?`<div><b>${z[2]||c}</b><em>${esc(z[0])}</em><p>${esc(z[1])}</p></div>`:`<div><b>${c}</b><em>${esc(D.KEY[c].en)}</em><p>${zhWrap(D.KEY[c].note)}</p></div>`;}).join("")+`</div>`;}
   const pk=k>1?k-1:81,nk=k<81?k+1:1;
-  h+=`<div class="navch"><button data-x="prev"><small>‹ ${pk}</small><b>${esc(D.TITLES[pk-1][0])}</b></button><button data-x="next"><small>${nk} ›</small><b>${esc(D.TITLES[nk-1][0])}</b></button></div>
+  h+=`<div class="navch"><button data-x="prev"><small>‹ ${pk}</small><b>${esc(ttl(pk-1))}</b></button><button data-x="next"><small>${nk} ›</small><b>${esc(ttl(nk-1))}</b></button></div>
   <p class="note" style="text-align:center;margin-top:30px">${tr(`Wang Bi’s text · English translation and commentary made with Claude · <a href="#" data-x="book" style="color:var(--muted)">about this edition</a>`,`王弼本 · 白話、英譯與評注由 Claude 協助完成 · <a href="#" data-x="book" style="color:var(--muted)">關於此版本</a>`)}</p></div>`;
   return h;
 }
 function edBlock(k,s,p,full){
   const rows=D.WIT[k+"."+s];if(!rows)return "";
-  let ed=`<div class="blk"><div class="wr"><span>${tr("Wang Bi","王弼")}</span><span class="t" style="color:var(--bone)">${esc(p.zh.replace(/[，。；：？！、「」（）]/g,""))}</span></div>`;
+  let ed=`<div class="blk"><div class="wr"><span>${tr("Wang Bi","王弼")}</span><span class="t" style="color:var(--bone)">${esc(p.zt.replace(/[，。；：？！、「」（）]/g,""))}</span></div>`;
   for(const [e,t,m,o] of rows){const om=new Set(o);let z="";[...t].forEach((c,j)=>{if(om.has(j))z+="<u>·</u>";z+=c==="□"?"<i>□</i>":m[j]==="1"?"<b>"+esc(c)+"</b>":esc(c);});
     ed+=`<div class="wr"><span>${edName(e)}</span><span class="t">${z}</span></div>`;}
   const X=window.DDJ_EXAM||{},vn=full&&X.var?X.var[k+"."+s]:null;
@@ -153,7 +160,7 @@ let curS=0;
 const SECN={ex:"What the characters say",an:"How it is built",di:"What is at stake"};
 function openExamine(k,s){curK=k;curS=s;openPanel("sheet",()=>renderExamine(k,s));$("sheet").querySelector(".sheetIn").scrollTop=0;}
 function examineHTML(k,s){
-  const i=k-1,ps=passages(i),p=ps[s]||ps[0],py=D.PY[i],[tz,te]=D.TITLES[i],X=window.DDJ_EXAM||{wb:{},var:{},para:{},nowb:{}},key=k+"."+s,cm=C().ch[k]||{};
+  const i=k-1,ps=passages(i),p=ps[s]||ps[0],py=D.PY[i],tz=ttl(i),te=D.TITLES[i][1],X=window.DDJ_EXAM||{wb:{},var:{},para:{},nowb:{}},key=k+"."+s,cm=C().ch[k]||{};
   let h=`<div class="hdr"><button data-x="close" aria-label="Close">✕</button><span class="mid">第${cn(k)}章 · ${s+1}/${ps.length}</span><span><button data-x="pprev" aria-label="Previous passage">‹</button><button data-x="pnext" aria-label="Next passage">›</button></span></div><div class="page exam">
   <div class="ehero"><span class="num">${k}</span><span class="zh">${esc(tz)}</span>${isZh()?"":`<span class="en">${esc(te)}</span>`}</div>`;
   let gi=p.a,z="";
@@ -164,7 +171,7 @@ function examineHTML(k,s){
   h+=`<h3 class="sec">${tr("Wang Bi’s notes","王弼注")}</h3>`;
   if(wb.length){
     h+=`<p class="note ctr">${tr("Wang Bi (226–249) wrote these notes between the lines of the text. Chinese from the same Daozang print as the text above; English made for this edition.","王弼（226–249）在經文行間所作的注，據與經文相同的《道藏》本。")}</p>`;
-    h+=wb.map(([lem,zh,en])=>`<div class="wbn">${lem?`<div class="lem">${esc(lem)}</div>`:""}<div class="z">${esc(zh)}</div>${S.lang==="zh"&&ZT?"":`<div class="e">${zhWrap(en||"")}</div>`}</div>`).join("");
+    h+=wb.map(([lem,zh,en],wi)=>{if(isHans()&&HS.wb[key]&&HS.wb[key][wi])[lem,zh]=[lem?HS.wb[key][wi][0]:lem,HS.wb[key][wi][1]];return `<div class="wbn">${lem?`<div class="lem">${esc(lem)}</div>`:""}<div class="z">${esc(zh)}</div>${isZh()?"":`<div class="e">${zhWrap(en||"")}</div>`}</div>`;}).join("");
   }else if(X.wbnext&&X.wbnext[key]){const t=+X.wbnext[key].split(".")[1];h+=`<p class="note ctr">${tr("Wang Bi comments on these lines together with the lines that follow.","王弼把這幾句與下文合在一起注釋。")}</p><div class="acts"><button class="pill" data-x="pgo" data-s="${t}">${tr(`Wang Bi on passage ${t+1} ›`,`第${t+1}段的王弼注 ›`)}</button></div>`;}
   else h+=`<p class="note ctr">${isZh()?(k===31?"王弼對這一章沒有注。歷來有人懷疑此章晚出，或混入了古注；郭店楚簡（約公元前300年）有此章後半。":"王弼對這幾句沒有注。"):zhWrap((X.nowb&&X.nowb[k])||"Wang Bi has no note on these lines.")}</p>`;
   // other editions
@@ -212,7 +219,8 @@ function showGloss(gi,el){
   const e=G2.find(r=>[...r[0]].map(x=>PYT[x]).find(Boolean)===tn)||G2[0]||["",0,""];
   const n=COUNT.get(c)||1;
   const gl=$("gloss");
-  gl.innerHTML=isZh()?`<div class="big">${c}</div><div class="tx"><div class="py">${esc(py)}</div><div class="ct">全書出現 ${n} 次</div></div>`:`<div class="big">${c}</div><div class="tx"><div class="py">${esc(py)}${key?`<i>${esc(key.en)}</i>`:""}</div><div class="gl">${esc(key?key.note:senses(e[2]))}</div><div class="ct">${n===1?"once":n+" times"} in the book · meanings from CC-CEDICT</div></div>`;
+  const shown=el.textContent.replace(py,"").trim()||c;
+  gl.innerHTML=isZh()?`<div class="big">${shown}</div><div class="tx"><div class="py">${esc(py)}${shown!==c?`<i>${tr("","繁：")}${c}</i>`:""}</div>${kz(c)?`<div class="gl"><b>${esc(kz(c)[0])}</b>　${esc(kz(c)[1])}</div>`:""}<div class="ct">${tr("","全書出現")} ${n} ${tr("","次")}</div></div>`:`<div class="big">${c}</div><div class="tx"><div class="py">${esc(py)}${key?`<i>${esc(key.en)}</i>`:""}</div><div class="gl">${esc(key?key.note:senses(e[2]))}</div><div class="ct">${n===1?"once":n+" times"} in the book · meanings from CC-CEDICT</div></div>`;
   gl.classList.add("on");
   document.querySelectorAll(".c.sel").forEach(x=>x.classList.remove("sel"));el.classList.add("sel");
 }
@@ -242,11 +250,11 @@ function openPage(p){openPanel("sheet",()=>renderPage(p));}
 function renderPage(p){
   const sh=$("sheet").querySelector(".sheetIn");let h=`<div class="hdr"><button data-x="close" aria-label="Close">✕</button><span class="mid">${{intro:"用",book:"經",settings:"設",privacy:"私"}[p]}</span><span style="width:44px"></span></div><div class="page prose">`;
   if(p==="intro"&&isZh()){
-    h+=INTRO_ZH;
+    h+=toHans(INTRO_ZH);
   }else if(p==="book"&&isZh()){
-    h+=bookZh();
+    h+=toHans(bookZh());
   }else if(p==="privacy"&&isZh()){
-    h+=`<h2>隱私</h2><p>樸不收集任何資料。沒有帳號、沒有分析、沒有廣告、沒有追蹤；手機上的應用程式完全不使用網路。</p><p>你的設定、你在石上的位置和閱讀進度，都只存在你自己的裝置上；除非你自己分享卡片，否則不會離開它。解除安裝應用程式，或清除瀏覽器中此網站的資料，就會刪除它們。</p><p>應用程式不要求任何權限。分享卡片在你的裝置上製作，再交給你選擇的應用程式。</p><p class="note">樸 ${VERSION}。同一份聲明也在網上：superdenis777.github.io/uncarved/privacy/</p>`;
+    h+=toHans(`<h2>隱私</h2><p>樸不收集任何資料。沒有帳號、沒有分析、沒有廣告、沒有追蹤；手機上的應用程式完全不使用網路。</p><p>你的設定、你在石上的位置和閱讀進度，都只存在你自己的裝置上；除非你自己分享卡片，否則不會離開它。解除安裝應用程式，或清除瀏覽器中此網站的資料，就會刪除它們。</p><p>應用程式不要求任何權限。分享卡片在你的裝置上製作，再交給你選擇的應用程式。</p><p class="note">樸 ${VERSION}。同一份聲明也在網上：superdenis777.github.io/uncarved/privacy/</p>`);
   }else if(p==="intro"){
     h+=`<h2>How to hold it</h2><p>The whole of the Tao Te Ching is carved on this stone: 81 chapters, 5,286 characters, one spiral groove from the north pole to the south. Nothing on it needs explaining before you touch it.</p>
     <div class="gest">
@@ -270,7 +278,7 @@ function renderPage(p){
     <p class="note">Data, sources with exact versions, and downloads: superdenis777.github.io/dao-de-qiu/about.html</p>`;
   }else if(p==="settings"){
     const sw=(k,t,sub)=>`<label>${t}${sub?`<small>${sub}</small>`:""}<input class="sw" type="checkbox" data-s="${k}" ${S[k]?"checked":""}></label>`;
-    const langRow=ZT?`<label>${tr("Language","語言")}<small>${tr("English, or modern Chinese (白話) under the text","經文下方顯示英文或白話")}</small><span class="seg">${[["en","English"],["zh","中文"]].map(([v,t])=>`<button data-lang="${v}" class="${S.lang===v?"on":""}">${t}</button>`).join("")}</span></label>`:"";
+    const langRow=ZT?`<label>${tr("Language","語言")}<small>${tr("what is shown under the text","經文下方的文字")}</small><span class="seg">${[["en","English"],["zh","繁體"],["hans","简体"]].map(([v,t])=>`<button data-lang="${v}" class="${S.lang===v?"on":""}">${t}</button>`).join("")}</span></label>`:"";
     h+=`<h2>${tr("Settings","設定")}</h2><div class="set">${langRow}${sw("sound",tr("Sound","聲音"),tr("the voice, the strings, the bowl","人聲、琴弦、缽"))}${sw("haptics",tr("Vibration","震動"),tr("a tick under the finger","指下輕輕一觸"))}${sw("autoRead",tr("Read when still","靜時誦讀"),tr("the passage under the lens rises when the stone rests","石頭停下時，鏡頭下的段落升起"))}${sw("flow",tr("Read on by itself","自動續讀"),tr("each passage falls back and the next rises, without a tap","每段落回後，下一段自行升起，不必輕點"))}${sw("pinyin",tr("Pinyin in chapters","章節頁顯示拼音"),tr("the reading above each character","每個字上方的讀音"))}
     <label>${tr("Pace","速度")}<small>${tr("how slowly the voice reads","吟唱的快慢")}</small><span class="seg">${[[2.4,tr("Slow","慢")],[1.7,tr("Calm","中")],[1,tr("Quick","快")]].map(([v,t])=>`<button data-pace="${v}" class="${S.pace==v?"on":""}">${t}</button>`).join("")}</span></label>
     <label>${tr("Text size","字號")}<span class="seg">${[[.9,tr("S","小")],[1,tr("M","中")],[1.15,tr("L","大")]].map(([v,t])=>`<button data-size="${v}" class="${S.size==v?"on":""}">${t}</button>`).join("")}</span></label></div>
@@ -296,8 +304,8 @@ window.addEventListener("globe:hint",e=>toast(tr(e.detail.t,"輕點進入下一�
 window.addEventListener("globe:openChapter",e=>openChapter(e.detail.k,e.detail.section));
 window.addEventListener("globe:shake",()=>toast(tr("You asked the Way.","你向道發問了。")));
 function showCard(k,s){
-  const o=$("oracle"),[zh,en]=D.TITLES[k-1];
-  o.innerHTML=`<div class="k">第${cn(k)}章 · ${esc(zh)}</div>${S.lang==="zh"&&ZT?"":`<div class="t">${esc(en)}</div>`}<div class="row"><button class="pill red" data-o="exam">${tr("Examine","細讀")}</button><button class="pill" data-o="read">${tr("Chapter","全章")}</button><button class="pill" data-o="share">${tr("Share","分享")}</button><button class="pill" data-o="again">${tr("Again","再問")}</button></div>`;
+  const o=$("oracle"),zh=ttl(k-1),en=D.TITLES[k-1][1];
+  o.innerHTML=`<div class="k">第${cn(k)}章 · ${esc(zh)}</div>${isZh()?"":`<div class="t">${esc(en)}</div>`}<div class="row"><button class="pill red" data-o="exam">${tr("Examine","細讀")}</button><button class="pill" data-o="read">${tr("Chapter","全章")}</button><button class="pill" data-o="share">${tr("Share","分享")}</button><button class="pill" data-o="again">${tr("Again","再問")}</button></div>`;
   o.dataset.k=k;o.dataset.s=s;o.classList.add("on");document.body.classList.add("carded");
 }
 function hideCard(){$("oracle").classList.remove("on");document.body.classList.remove("carded");}
@@ -309,20 +317,20 @@ let tT=0;function toast(t,ms){let el=document.querySelector(".toast");if(!el){el
 function wrapZh(x,txt,maxW){const out=[];let line="";for(const c of txt){const t=line+c;if(x.measureText(t).width>maxW&&line){if(/[，。；：？！、」]/.test(c)){out.push(t);line="";continue;}out.push(line);line=c;}else line=t;}if(line)out.push(line);return out;}
 function wrapEn(x,txt,maxW){const out=[];for(const para of txt.split("\n")){let line="";for(const w of para.split(" ")){const t=line?line+" "+w:w;if(x.measureText(t).width>maxW&&line){out.push(line);line=w;}else line=t;}out.push(line);}return out;}
 async function shareCard(k,s){
-  const p=passages(k-1)[s]||passages(k-1)[0],[zh,en]=D.TITLES[k-1];
+  const p=passages(k-1)[s]||passages(k-1)[0],zh=ttl(k-1),en=D.TITLES[k-1][1];
   try{await Promise.all([document.fonts.load('700 60px "UI Serif TC"',p.zh),document.fonts.load('italic 400 40px "Cormorant"'),document.fonts.load('400 30px "Old Standard TT"')]);}catch(e){}
   const W=1080,H=1350,cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d");
   const g=x.createRadialGradient(W*0.5,H*0.42,80,W*0.5,H*0.5,H*0.8);g.addColorStop(0,"#15140f");g.addColorStop(1,"#050506");x.fillStyle=g;x.fillRect(0,0,W,H);
   x.fillStyle="#b3321e";x.fillRect(84,84,64,64);x.fillStyle="#f6ecd6";x.font='700 42px "UI Serif TC","Noto Serif TC",serif';x.textAlign="center";x.textBaseline="middle";x.fillText("樸",116,118);
-  x.textAlign="left";x.fillStyle="#8a8274";x.font='500 26px "Cormorant",Georgia,serif';x.fillText("第"+cn(k)+"章 · "+zh+(S.lang==="zh"&&ZT?"":"  ·  "+en),170,116);
-  let fs=66,ef=40,zl,el;const fit=()=>{x.font=`700 ${fs}px "UI Serif TC","Noto Serif TC",serif`;zl=wrapZh(x,p.zh,W-200);x.font=S.lang==="zh"&&ZT?`400 ${ef}px "UI Serif TC","Noto Serif TC",serif`:`italic 400 ${ef}px "Cormorant",Georgia,serif`;el=S.lang==="zh"&&ZT&&p.bh?wrapZh(x,p.bh.replace(/\n/g,""),W-220):wrapEn(x,p.en,W-220);return 250+zl.length*fs*1.55+90+el.length*ef*1.4;};
+  x.textAlign="left";x.fillStyle="#8a8274";x.font='500 26px "Cormorant",Georgia,serif';x.fillText("第"+cn(k)+"章 · "+zh+(isZh()?"":"  ·  "+en),170,116);
+  let fs=66,ef=40,zl,el;const fit=()=>{x.font=`700 ${fs}px "UI Serif TC","Noto Serif TC",serif`;zl=wrapZh(x,p.zh,W-200);x.font=isZh()?`400 ${ef}px "UI Serif TC","Noto Serif TC",serif`:`italic 400 ${ef}px "Cormorant",Georgia,serif`;el=isZh()&&p.bh?wrapZh(x,p.bh.replace(/\n/g,""),W-220):wrapEn(x,p.en,W-220);return 250+zl.length*fs*1.55+90+el.length*ef*1.4;};
   while(fit()>H-160&&(fs>38||ef>24)){if(fs>38)fs-=3;if(ef>24)ef-=2;}
   if(fit()>H-160){const room=Math.floor((H-160-250-zl.length*fs*1.55-90)/(ef*1.4));el=el.slice(0,Math.max(1,room-1));el[el.length-1]+=" …";}
   let y=250+fs*0.5;x.font=`700 ${fs}px "UI Serif TC","Noto Serif TC",serif`;x.fillStyle="#ece2cc";x.textAlign="center";for(const l of zl){x.fillText(l,W/2,y);y+=fs*1.55;}
   y+=20;x.fillStyle="rgba(239,106,76,.6)";x.fillRect(W/2-24,y,48,2);y+=60;
-  x.font=S.lang==="zh"&&ZT?`400 ${ef}px "UI Serif TC","Noto Serif TC",serif`:`italic 400 ${ef}px "Cormorant",Georgia,serif`;x.fillStyle="#d4cab4";for(const l of el){x.fillText(l,W/2,y);y+=ef*1.4;}
-  x.fillStyle="#6c665c";x.font='300 30px "Cormorant",Georgia,serif';x.fillText(S.lang==="zh"&&ZT?"樸  ·  道德經":"U N C A R V E D   ·   Tao Te Ching",W/2,H-96);
-  const url=cv.toDataURL("image/png"),text=S.lang==="zh"&&ZT?`《道德經》第${cn(k)}章 · ${zh}`:`Tao Te Ching, chapter ${k}: ${en}`;
+  x.font=isZh()?`400 ${ef}px "UI Serif TC","Noto Serif TC",serif`:`italic 400 ${ef}px "Cormorant",Georgia,serif`;x.fillStyle="#d4cab4";for(const l of el){x.fillText(l,W/2,y);y+=ef*1.4;}
+  x.fillStyle="#6c665c";x.font='300 30px "Cormorant",Georgia,serif';x.fillText(isZh()?"樸  ·  道德經":"U N C A R V E D   ·   Tao Te Ching",W/2,H-96);
+  const url=cv.toDataURL("image/png"),text=isZh()?`《道德經》第${cn(k)}章 · ${zh}`:`Tao Te Ching, chapter ${k}: ${en}`;
   if(window.NativeBridge&&window.NativeBridge.shareImage){window.NativeBridge.shareImage(url,text);return;}
   try{const blob=await (await fetch(url)).blob(),file=new File([blob],`tao-te-ching-${k}.png`,{type:"image/png"});
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});return;}}catch(e){if(e&&e.name==="AbortError")return;}
